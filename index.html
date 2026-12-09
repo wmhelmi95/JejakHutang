@@ -167,7 +167,7 @@ body{font-family:'Plus Jakarta Sans',system-ui,sans-serif}
 <div id="backupModal" class="mb"><div class="mc space-y-3">
  <div class="flex justify-between"><h2 class="text-lg font-extrabold">Backup & Pulihkan</h2><button onclick="hide('backupModal')" class="text-2xl text-slate-400">&times;</button></div>
  <p class="text-xs text-slate-500">Data disimpan dalam pelayar ini sahaja. Muat turun backup berkala supaya selamat jika tukar telefon atau padam sejarah pelayar.</p>
- <button class="w-full text-left p-3 rounded-xl border border-emerald-200 bg-emerald-50" onclick="exportJSON()"><b class="text-sm">Backup Penuh (.JSON)</b><br><span class="text-xs text-emerald-700">Semua hutang & sejarah bayaran.</span></button>
+ <button class="w-full text-left p-3 rounded-xl border border-emerald-200 bg-emerald-50" onclick="exportJSON()"><b class="text-sm">Backup Penuh (.JSON)</b><br><span class="text-xs text-emerald-700">Semua hutang, sejarah bayaran & maklumat gaji.</span></button>
  <button class="w-full text-left p-3 rounded-xl border bg-slate-50" onclick="exportCSV()"><b class="text-sm">Eksport Excel (.CSV)</b><br><span class="text-xs text-slate-500">Ringkasan untuk Excel / Google Sheets.</span></button>
  <button class="w-full text-left p-3 rounded-xl border border-dashed border-indigo-300 bg-indigo-50/40" onclick="$('imp').click()"><b class="text-sm">Pulihkan dari Fail (.JSON)</b><br><span class="text-xs text-indigo-700">Akan menggantikan data sedia ada.</span></button>
  <input type="file" id="imp" accept=".json,application/json" class="hidden" onchange="importJSON(event)">
@@ -470,7 +470,7 @@ function delPay(did,pid){const d=debts.find(x=>x.id===did);if(!d)return;ask('Pad
 
 // ---- Backup ----
 function download(name,text,type){const u=URL.createObjectURL(new Blob([text],{type}));const a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1000)}
-function exportJSON(){download(`jejakhutang_backup_${today()}.json`,JSON.stringify(debts,null,2),'application/json')}
+function exportJSON(){download(`jejakhutang_backup_${today()}.json`,JSON.stringify({version:3,debts,income:inc},null,2),'application/json')}
 function exportCSV(){
   const c=v=>{v=String(v??'');if(/^[=+\-@]/.test(v))v="'"+v;return '"'+v.replace(/"/g,'""')+'"'};
   const rows=debts.map(d=>{const s=st(d);return [c(d.name),c(d.category),d.originalAmount.toFixed(2),s.paid.toFixed(2),s.rem.toFixed(2),d.monthlyEstimate.toFixed(2),d.interestRate.toFixed(2),d.rateType==='flat'?'Flat':'Efektif',d.dueDate||'-',s.done?'Selesai':'Aktif'].join(',')});
@@ -480,9 +480,11 @@ function importJSON(ev){
   const f=ev.target.files[0];ev.target.value='';if(!f)return;
   const r=new FileReader();
   r.onload=()=>{
-    let data;try{data=clean(JSON.parse(r.result))}catch(e){return toast('Gagal membaca fail JSON')}
+    let data,income=null;try{const j=JSON.parse(r.result);data=clean(Array.isArray(j)?j:j&&j.debts);if(j&&!Array.isArray(j)&&j.income&&typeof j.income==='object')income=j.income}catch(e){return toast('Gagal membaca fail JSON')}
     if(!data.length)return toast('Tiada rekod sah dalam fail')
-    ask(`Ganti data sedia ada dengan ${data.length} rekod dari fail ini?`,()=>{debts=data;persist();hide('backupModal');toast('Data berjaya dipulihkan')});
+    ask(`Ganti data sedia ada dengan ${data.length} rekod dari fail ini?`,()=>{debts=data;
+      if(income){inc={gross:Math.max(0,+income.gross||0),net:Math.max(0,+income.net||0),exp:Math.max(0,+income.exp||0)};$('iGross').value=inc.gross||'';$('iNet').value=inc.net||'';$('iExp').value=inc.exp||'';savePref()}
+      persist();hide('backupModal');toast('Data berjaya dipulihkan')});
   };
   r.readAsText(f);
 }
