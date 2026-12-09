@@ -21,6 +21,8 @@ body{font-family:'Plus Jakarta Sans',system-ui,sans-serif}
 .mb.on{display:flex}
 .mc{background:#fff;border-radius:1rem;max-width:28rem;width:100%;padding:1.25rem;max-height:90vh;overflow:auto}
 .k{font-size:.7rem;font-weight:700;text-transform:uppercase;color:#94a3b8}
+.cl>*:not(.hd){display:none}
+.cl .tg{transform:rotate(-90deg)}
 </style>
 </head>
 <body class="bg-slate-50 text-slate-800 min-h-screen pb-16">
@@ -91,7 +93,7 @@ body{font-family:'Plus Jakarta Sans',system-ui,sans-serif}
   <p id="advEnd" class="text-xs bg-emerald-50 text-emerald-800 rounded-xl p-3"></p>
  </section>
 
- <section class="grid lg:grid-cols-3 gap-4">
+ <section id="progSec" class="grid lg:grid-cols-3 gap-4">
   <div class="card p-5 lg:col-span-2 space-y-4">
    <div>
     <div class="flex justify-between items-center mb-2"><h2 class="text-sm font-extrabold">Kemajuan Keseluruhan</h2><span id="ovLbl" class="px-2.5 py-1 rounded-lg bg-emerald-50 text-sm font-extrabold text-emerald-600"></span></div>
@@ -208,9 +210,10 @@ function clean(list){
   }));
 }
 function load(){let r=store.get(K)||store.get('jejakhutang_my_v1');try{return clean(JSON.parse(r))}catch(e){return []}}
-let inc={gross:0,net:0,exp:0}, debts=load(), filter='all', strat='default', extraBudget=0, chart=null;
+let cols=[], inc={gross:0,net:0,exp:0}, debts=load(), filter='all', strat='default', extraBudget=0, chart=null;
 function persist(){if(!store.set(K,JSON.stringify(debts)))toast('⚠️ Gagal simpan ke pelayar. Muat turun backup!');renderAll()}
 try{const p=JSON.parse(store.get(PK)||'{}');if(['default','snowball','avalanche'].includes(p.strategy))strat=p.strategy;if(p.extra>=0){extraBudget=+p.extra;$('extra').value=extraBudget}
+  if(Array.isArray(p.cl))cols=p.cl.filter(Number.isInteger);
   if(p.inc){inc={gross:+p.inc.gross||0,net:+p.inc.net||0,exp:+p.inc.exp||0};$('iGross').value=inc.gross||'';$('iNet').value=inc.net||'';$('iExp').value=inc.exp||''}}catch(e){}
 
 function st(d){
@@ -249,7 +252,7 @@ function simulate(mode,extra,skip){
 // ---- Strategi ----
 function setStrat(m){strat=m;savePref();renderStrategy();renderList()}
 function onExtra(){const v=parseFloat($('extra').value);extraBudget=isNaN(v)||v<0?0:v;savePref();renderStrategy()}
-function savePref(){store.set(PK,JSON.stringify({strategy:strat,extra:extraBudget,inc}))}
+function savePref(){store.set(PK,JSON.stringify({strategy:strat,extra:extraBudget,inc,cl:cols}))}
 const minOf=x=>x.d.monthlyEstimate>0?x.d.monthlyEstimate:Math.max(50,x.s.rem*.05);
 function renderAdvice(){
   const act=active();$('advBox').classList.toggle('hidden',!act.length);if(!act.length)return;
@@ -492,7 +495,21 @@ function importJSON(ev){
 // ---- Init ----
 const catOpts=Object.keys(CATS).map(c=>`<option value="${esc(c)}">${esc(c)}</option>`).join('');
 $('dCat').innerHTML=catOpts;$('fCat').innerHTML='<option value="all">Semua Kategori</option>'+catOpts;
+function initCollapse(){
+  const cards=[...document.querySelectorAll('main > section.card, #progSec > .card')].filter(c=>c.querySelector('h2'));
+  cards.forEach((c,i)=>{
+    const h=c.querySelector('h2'),hd=[...c.children].find(x=>x.contains(h));hd.classList.add('hd');
+    h.style.cssText='display:flex;align-items:center;gap:.4rem;cursor:pointer';
+    const b=document.createElement('button');b.type='button';b.className='tg';b.setAttribute('aria-label','Lipat / buka seksyen');b.textContent='▾';
+    b.style.cssText='font-size:.8rem;color:#64748b;width:1.5rem;height:1.5rem;border-radius:.5rem;background:#f1f5f9;flex:none;transition:transform .15s';
+    h.prepend(b);
+    const apply=()=>{c.classList.toggle('cl',cols.includes(i));b.setAttribute('aria-expanded',String(!cols.includes(i)))};
+    h.onclick=()=>{cols=cols.includes(i)?cols.filter(x=>x!==i):[...cols,i];apply();savePref();if(pChart)pChart.resize();if(chart)chart.resize()};
+    apply();
+  });
+}
 renderAll();
+initCollapse();
 </script>
 </body>
 </html>
