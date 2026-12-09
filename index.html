@@ -44,6 +44,17 @@ body{font-family:'Plus Jakarta Sans',system-ui,sans-serif}
  </section>
 
  <section class="card p-5 space-y-3">
+  <div><h2 class="text-sm font-extrabold">💰 Gaji & Kemampuan Bayar</h2><p class="text-xs text-slate-500">Pilihan. Data disimpan dalam pelayar ini sahaja.</p></div>
+  <div class="grid sm:grid-cols-3 gap-3">
+   <div><label class="lbl">Gaji Kasar / Bulan (RM)</label><input id="iGross" type="number" min="0" step="50" oninput="onInc()" class="inp font-bold"></div>
+   <div><label class="lbl">Gaji Bersih / Bulan (RM)</label><input id="iNet" type="number" min="0" step="50" oninput="onInc()" class="inp font-bold"></div>
+   <div><label class="lbl">Perbelanjaan Asas (RM)</label><input id="iExp" type="number" min="0" step="50" oninput="onInc()" class="inp font-bold" placeholder="Sewa, makan, bil..."></div>
+  </div>
+  <div id="incOut" class="grid grid-cols-2 lg:grid-cols-4 gap-2"></div>
+  <div id="incTip" class="text-xs text-slate-600 space-y-1.5"></div>
+ </section>
+
+ <section class="card p-5 space-y-3">
   <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
    <div><h2 class="text-sm font-extrabold">Pelan Langsai Hutang</h2><p class="text-xs text-slate-500">Bandingkan Snowball vs Avalanche dengan wang lebih bulanan.</p></div>
    <div class="inline-flex bg-slate-100 p-1 rounded-xl self-start">
@@ -197,9 +208,10 @@ function clean(list){
   }));
 }
 function load(){let r=store.get(K)||store.get('jejakhutang_my_v1');try{return clean(JSON.parse(r))}catch(e){return []}}
-let debts=load(), filter='all', strat='default', extraBudget=0, chart=null;
+let inc={gross:0,net:0,exp:0}, debts=load(), filter='all', strat='default', extraBudget=0, chart=null;
 function persist(){if(!store.set(K,JSON.stringify(debts)))toast('⚠️ Gagal simpan ke pelayar. Muat turun backup!');renderAll()}
-try{const p=JSON.parse(store.get(PK)||'{}');if(['default','snowball','avalanche'].includes(p.strategy))strat=p.strategy;if(p.extra>=0){extraBudget=+p.extra;$('extra').value=extraBudget}}catch(e){}
+try{const p=JSON.parse(store.get(PK)||'{}');if(['default','snowball','avalanche'].includes(p.strategy))strat=p.strategy;if(p.extra>=0){extraBudget=+p.extra;$('extra').value=extraBudget}
+  if(p.inc){inc={gross:+p.inc.gross||0,net:+p.inc.net||0,exp:+p.inc.exp||0};$('iGross').value=inc.gross||'';$('iNet').value=inc.net||'';$('iExp').value=inc.exp||''}}catch(e){}
 
 function st(d){
   const paid=d.payments.reduce((s,p)=>s+p.amount,0), rem=Math.max(0,d.originalAmount-paid), done=rem<=.009;
@@ -237,7 +249,7 @@ function simulate(mode,extra,skip){
 // ---- Strategi ----
 function setStrat(m){strat=m;savePref();renderStrategy();renderList()}
 function onExtra(){const v=parseFloat($('extra').value);extraBudget=isNaN(v)||v<0?0:v;savePref();renderStrategy()}
-function savePref(){store.set(PK,JSON.stringify({strategy:strat,extra:extraBudget}))}
+function savePref(){store.set(PK,JSON.stringify({strategy:strat,extra:extraBudget,inc}))}
 const minOf=x=>x.d.monthlyEstimate>0?x.d.monthlyEstimate:Math.max(50,x.s.rem*.05);
 function renderAdvice(){
   const act=active();$('advBox').classList.toggle('hidden',!act.length);if(!act.length)return;
@@ -269,6 +281,31 @@ function renderAdvice(){
   const mon=act.reduce((a,x)=>a+x.d.monthlyEstimate,0);
   $('advEnd').innerHTML=`🎉 Bila semua hutang selesai, komitmen <b>${rm(mon)}/bln</b> bebas. Cadangan: bina dana kecemasan 3–6 bulan perbelanjaan dahulu, kemudian simpan atau labur.`;
 }
+function onInc(){const g=id=>Math.max(0,parseFloat($(id).value)||0);inc={gross:g('iGross'),net:g('iNet'),exp:g('iExp')};savePref();renderIncome()}
+function setExtra(v){extraBudget=v;$('extra').value=v;savePref();renderStrategy()}
+function renderIncome(){
+  const mon=active().reduce((a,x)=>a+x.d.monthlyEstimate,0),{gross,net,exp}=inc;
+  const box=(k,v,c)=>`<div class="bg-slate-50 border border-slate-100 rounded-xl p-3"><p class="k">${k}</p><p class="text-base font-extrabold ${c||''}">${v}</p></div>`;
+  let h='',tips=[];
+  h+=box('Komitmen Hutang',rm(mon),'text-indigo-700');
+  if(gross>0){
+    const r=mon/gross*100,c=r<40?'text-emerald-600':r<60?'text-amber-600':'text-rose-600';
+    h+=box('DSR (komitmen ÷ gaji kasar)',r.toFixed(1)+'%',c);
+    tips.push(r<40?'✅ DSR kau sihat. Ruang untuk bayar lebih atau menyimpan.':r<60?'⚠️ DSR sederhana tinggi. Berhati-hati sebelum ambil komitmen baharu.':'🚨 DSR tinggi. Bank lazimnya lebih ketat meluluskan pinjaman baharu (had sebenar berbeza ikut bank). Fokus kurangkan hutang dahulu.');
+  }
+  if(net>0){
+    const sisa=net-mon-exp;
+    h+=box(exp>0?'Baki Selepas Komitmen & Belanja':'Baki Selepas Komitmen',rm(sisa),sisa<0?'text-rose-600':'text-emerald-600');
+    if(sisa<0)tips.push(`🚨 Defisit <b>${rm(-sisa)}</b>/bln: komitmen dan perbelanjaan melebihi gaji bersih. Semak semula bajet atau runding semula ansuran.`);
+    else{
+      const v=Math.floor(sisa*.5/10)*10;
+      if(v>0&&v!==extraBudget)tips.push(`💡 Kau ada baki <b>${rm(sisa)}</b>/bln. Letak 50% (<b>${rm(v)}</b>) sebagai wang lebih dan simpan selebihnya sebagai dana kecemasan. <button onclick="setExtra(${v})" class="ml-1 px-2 py-0.5 rounded bg-emerald-600 text-white font-bold">Guna ${rm(v)}</button>`);
+      if(extraBudget>sisa)tips.push(`⚠️ Wang lebih (${rm(extraBudget)}) melebihi baki bulanan kau (${rm(sisa)}). Simulasi mungkin tak realistik.`);
+      if(!exp)tips.push('ℹ️ Isi perbelanjaan asas supaya baki lebih tepat.');
+    }
+  }
+  $('incOut').innerHTML=h;$('incTip').innerHTML=tips.map(t=>`<p>${t}</p>`).join('');
+}
 let pChart=null;
 function renderProjection(){
   const mode=strat==='default'?'snowball':strat,a=simulate(mode,extraBudget),b=simulate(mode,0);
@@ -290,7 +327,7 @@ function renderProjection(){
     scales:{x:{ticks:{maxTicksLimit:8,font:{size:10}},grid:{display:false}},y:{beginAtZero:true,ticks:{font:{size:10},callback:v=>'RM '+Number(v).toLocaleString('en-MY')}}},
     plugins:{legend:{labels:{boxWidth:12,font:{size:11}}},tooltip:{callbacks:{title:i=>labels[i[0].dataIndex]+' (bulan '+i[0].dataIndex+')',label:c=>` ${c.dataset.label}: ${rm(c.parsed.y)}`}}}}});
 }
-function renderStrategy(){renderProjection();renderAdvice();
+function renderStrategy(){renderProjection();renderAdvice();renderIncome();
   document.querySelectorAll('.sb').forEach(b=>b.className='sb px-3 py-1.5 text-xs font-bold rounded-lg '+(b.id==='st-'+strat?'bg-white text-slate-900 shadow-sm':'text-slate-600'));
   $('stratDesc').innerHTML={default:'Pilih <b>Snowball</b> (baki terkecil dahulu) atau <b>Avalanche</b> (faedah tertinggi dahulu).',
     snowball:'<b class="text-indigo-700">❄️ Snowball:</b> serang baki paling kecil dahulu untuk momentum.',
